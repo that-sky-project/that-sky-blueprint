@@ -16,8 +16,11 @@
 #define CJSON_HIDE_SYMBOLS
 #include "../libraries/htmodloader/includes/cJSON/cJSON.h"
 
-#define BP_SSL_WRITE_EX_RVA 0x1D45F20   // 0.35.2
-#define BP_SSL_READ_EX_RVA  0x1D45F80   // 0.35.2
+// 0.35.6 (433304)：游戏在 OpenSSL 之上包了一层 SSL_read/write wrapper，
+// 两个函数相邻（0x60），形态都是 mov eax,0x38; call __chkstk; ...; call ssl_*_ex。
+// 命名沿用旧代码：WRITE 实际接收入站响应，READ 实际挂出站请求。
+#define BP_SSL_WRITE_EX_RVA 0x1DBD190   // 0.35.6 入站（响应）
+#define BP_SSL_READ_EX_RVA  0x1DBD1F0   // 0.35.6 出站（请求）
 #define BP_TLS_MAX_SAMPLES  300
 #define BP_TLS_CAPTURE_BYTES 16384
 
@@ -174,6 +177,49 @@ static void saveSessionIfChanged(void) {
   // 不记录 token 本身
   bpLog("session captured: user=%s host=%s level=%s pool=%s",
         gSessUser, gSessHost, gSessLevel, gSessPool);
+}
+
+// 给外部小工具（sky-coord）用的“最近一次玩家坐标”：
+//   search = 附近 feed 查询里的 coordinates（整数米）
+//   place  = 放置物件时的 extra_data.pos（三位小数）
+static void notePosition(const char *buf, u32 len) {
+  if (!buf || !gCtx.dataFolder[0])
+    return;
+  static const char *keys[] = { "\"coordinates\":\"(", "\"pos\":\"(" };
+  static const char *srcs[] = { "search", "place" };
+  for (int k = 0; k < 2; k++) {
+    const char *p = memFind(buf, len, keys[k]);
+    if (!p)
+      continue;
+    p += strlen(keys[k]);
+    const char *end = buf + len;
+    const char *q = p;
+    while (q < end && *q && *q != ')' && (q - p) < 63)
+      q++;
+    if (q >= end || *q != ')')
+      return;
+    char pos[64];
+    size_t n = (size_t)(q - p);
+    memcpy(pos, p, n);
+    pos[n] = 0;
+
+    static char last[64] = {0};
+    if (strcmp(last, pos) == 0)
+      return;
+    strncpy(last, pos, sizeof(last) - 1);
+
+    char path[MAX_PATH], tmp[MAX_PATH];
+    snprintf(path, sizeof(path), "%s\\last_pos.json", gCtx.dataFolder);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (f) {
+      fprintf(f, "{\"pos\":\"%s\",\"source\":\"%s\",\"ts\":%lld}\n",
+              pos, srcs[k], (long long)time(NULL));
+      fclose(f);
+      MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+    }
+    return;
+  }
 }
 
 static void captureSession(const char *buf, u32 len) {
@@ -1228,6 +1274,9 @@ static int detour_SslOut(u64 ssl, void *buf, int num) {
       // 用户点开留言时会请求它的评论/反应，记录“看过”
       if (memFind((const char *)buf, take, "\"social_feed_id\":\""))
         recordMessageView((const char *)buf, take);
+
+      // 顺便记录最近一次玩家坐标，给 sky-coord 小工具用
+      notePosition((const char *)buf, take);
 
       // 写操作（stage set / recording create|update / feed create）不参与限流，
       // 这些是部署链路唯一可参考的样本

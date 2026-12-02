@@ -19,7 +19,7 @@
 
 #include <shellapi.h>
 
-#define BP_LIST_MAX 256
+#define BP_LIST_MAX 1024
 #define BP_LIST_READ_MAX (16 * 1024 * 1024)
 
 typedef struct {
@@ -54,7 +54,7 @@ typedef struct {
   int placCount;
 } BpListItem;
 
-static BpListItem gItems[BP_LIST_MAX];
+static BpListItem *gItems = NULL;   // 按需分配，避免把 1024 项静态数组塞进 DLL
 static int gItemCount = 0;
 static FILETIME gDirStamp;
 static int gDirStampInit = 0;
@@ -683,6 +683,14 @@ void bpListRefresh(void) {
     snprintf(gStatus, sizeof(gStatus), tr("Folder not found: %s", "目录不存在: %s"),
              gDir[0] ? gDir : tr("(not set)", "(未设置)"));
     return;
+  }
+
+  if (!gItems) {
+    gItems = (BpListItem *)calloc(BP_LIST_MAX, sizeof(BpListItem));
+    if (!gItems) {
+      snprintf(gStatus, sizeof(gStatus), "Out of memory");
+      return;
+    }
   }
 
   char pattern[MAX_PATH];
