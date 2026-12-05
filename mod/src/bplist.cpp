@@ -813,6 +813,7 @@ static char gDeployPos[64] = "";
 static char gDeployOri[64] = "(0,0.687,0,0.726)";
 static char gDeployLevel[128] = "Prairie_ButterflyFields";
 static char gDeployPool[64] = "RecordingCandle";
+static int gDeployChallenge = 0;   // 共享空间入口是否打 challenge 标签
 static int gDeployEdited = 0;
 static int gDeploySel = -1;
 static char gDeploySelPath[MAX_PATH] = {0};
@@ -861,8 +862,8 @@ static void queueDeploy(const char *blueprint, const char *kind) {
   }
   fprintf(f,
     "{\"blueprint\":\"%s\",\"message\":\"%s\",\"pos\":\"%s\",\"ori\":\"%s\","
-    "\"level\":\"%s\",\"pool_type\":\"%s\",\"kind\":\"%s\"}\n",
-    p, m, pos, ori, lvl, pool, k);
+    "\"level\":\"%s\",\"pool_type\":\"%s\",\"kind\":\"%s\",\"challenge\":%s}\n",
+    p, m, pos, ori, lvl, pool, k, gDeployChallenge ? "true" : "false");
   fclose(f);
   MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING);
   snprintf(gDeployStatus, sizeof(gDeployStatus),
@@ -1162,6 +1163,7 @@ void bpListUI(void) {
       ImGui::SetNextItemWidth(240);
       if (ImGui::InputText(tr("Pool", "池类型"), gDeployPool, sizeof(gDeployPool)))
         gDeployEdited = 1;
+      ImGui::Checkbox(tr("Challenge space", "挑战空间"), (bool *)&gDeployChallenge);
       if (ImGui::Button(tr("Deploy", "部署")))
         queueDeploy(it->path, it->kind);
       ImGui::SameLine();

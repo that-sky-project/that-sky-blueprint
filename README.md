@@ -227,9 +227,17 @@ python tool/stage_deploy.py space_xxx.skyblueprint
 
 # 复制别人的空间到自己的空间（整份覆盖）
 python tool/stage_deploy.py other_space.skyblueprint --force --verify
+
+# 挑战空间：入口 feed 需要带 challenge 标签
+python tool/stage_deploy.py space_xxx.skyblueprint \
+    --create --challenge --pos "(-19.9,85.0,-15.2)" --message "挑战空间"
 ```
 
-游戏内也可以：选中 `shared_space` 蓝图 → Deploy，面板会自动带上源空间的世界坐标。
+游戏内也可以：选中 `shared_space` 蓝图 → Deploy，面板会自动带上源空间的世界坐标；
+勾选 **Challenge space / 挑战空间** 会以 `tags: ["challenge"]` 创建入口。
+
+注意：挑战类型由**入口 feed 的 `tags`** 决定，不是 stage 文档里的
+`challenge_duration/challenge_max_wings`；同一地图的所有空间共用一份 stage 数据。
 
 ### 8. 留言（保存 / 发布）
 

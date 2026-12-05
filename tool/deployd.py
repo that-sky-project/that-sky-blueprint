@@ -184,7 +184,8 @@ def process_queue(dry_run=False):
             emit("  [cn] space=%s props=%d create=%s"
                  % (meta.get("stage_id"), props_count, bool(q.get("create"))))
             rc = cn_deploy.deploy_space(blueprint, create=bool(q.get("create")),
-                                        dry_run=dry_run)
+                                        dry_run=dry_run,
+                                        challenge=bool(q.get("challenge")))
             ok = (rc == 0)
             line = ("%s  %s  shared_space(cn)  stage=%s  props=%d"
                     % (stamp(), "OK" if ok else "FAIL",
@@ -209,7 +210,8 @@ def process_queue(dry_run=False):
              % (meta.get("stage_id") or sp.get("stage_id"), len(sp.get("props") or []), s_pos))
         rc = stage_deploy.deploy(blueprint, "", dry_run=dry_run, force=True,
                                  verify=False, create=True,
-                                 pos=s_pos, ori=s_ori, message=message)
+                                 pos=s_pos, ori=s_ori, message=message,
+                                 challenge=bool(q.get("challenge")))
         ok = (rc == 0)
         line = ("%s  %s  shared_space  stage=%s  props=%d  pos=%s"
                 % (stamp(), "OK" if ok else "FAIL",

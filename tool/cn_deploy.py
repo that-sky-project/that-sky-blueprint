@@ -153,7 +153,7 @@ def get_stage(host, sess, s2, stage_id, level, dry_run=False):
     return api(host, "/service/stage/api/v1/get", sess, s2, inner, dry_run)
 
 
-def deploy_space(blueprint, create=False, dry_run=False):
+def deploy_space(blueprint, create=False, dry_run=False, challenge=False):
     env = skybp.load(blueprint)
     doc = env.get("space")
     if not isinstance(doc, dict) or not doc.get("props"):
@@ -206,6 +206,7 @@ def deploy_space(blueprint, create=False, dry_run=False):
             "children_enabled": False,
             "do_payment": False,
             "return_buff": "false",
+            "tags": ["challenge"] if challenge else ["none"],
             "extra_data": {
                 "ori": "(0,0,0,1)",
                 "scale": "(1,1,1)",
@@ -356,6 +357,7 @@ def main():
     ap.add_argument("blueprint")
     ap.add_argument("--recording", action="store_true", help="部署留影而不是共享空间")
     ap.add_argument("--create", action="store_true", help="共享空间：同时创建空间入口 feed")
+    ap.add_argument("--challenge", action="store_true", help="入口打 challenge 标签（挑战空间）")
     ap.add_argument("--level", default="")
     ap.add_argument("--pool-type", default="")
     ap.add_argument("--pool-name", default="")
@@ -368,7 +370,8 @@ def main():
     env = skybp.load(args.blueprint)
     if isinstance(env.get("message"), dict):
         return deploy_message(args.blueprint, args.message, args.dry_run)
-    return deploy_space(args.blueprint, args.create, args.dry_run)
+    return deploy_space(args.blueprint, args.create, args.dry_run,
+                        getattr(args, "challenge", False))
 
 
 if __name__ == "__main__":

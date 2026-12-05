@@ -150,25 +150,34 @@ def normalize_props(props):
     return out
 
 
+def _int_or(value, default):
+    """0 是合法值（挑战空间 wings=0），不能用 `or` 吃掉。"""
+    return int(value) if isinstance(value, (int, float)) else default
+
+
 def build_payload(doc, user, session):
     props = normalize_props(doc.get("props") or [])
     return {
         "user": user,
         "user_id": user,
         "session": session,
-        "sequence": int(doc.get("sequence") or 1),
-        "version": int(doc.get("version") or 0),
+        "sequence": _int_or(doc.get("sequence"), 1),
+        "version": _int_or(doc.get("version"), 0),
         "stage_id": doc.get("stage_id") or "",
         "level_id": doc.get("level_id") or "",
-        "challenge_duration": int(doc.get("challenge_duration") or 0),
-        "challenge_max_wings": int(doc.get("challenge_max_wings") or -1),
-        "show_global_radar": bool(doc.get("show_global_radar", True)),
+        "challenge_duration": _int_or(doc.get("challenge_duration"), 0),
+        "challenge_max_wings": _int_or(doc.get("challenge_max_wings"), -1),
+        "show_global_radar": bool(doc.get("show_global_radar",
+                                          doc.get("challenge_show_goal_radar", True))),
+        "challenge_show_goal_radar": bool(doc.get("challenge_show_goal_radar",
+                                                  doc.get("show_global_radar", True))),
         "updatedAt": "",
         "props": props,
     }
 
 
-def create_feed(base, user, session, level, pos, ori, message, dry_run=False):
+def create_feed(base, user, session, level, pos, ori, message, dry_run=False,
+                tags=None):
     """新建世界里的共享空间入口（SharedSpaceCandle）。"""
     payload = {
         "user": user,
@@ -181,6 +190,7 @@ def create_feed(base, user, session, level, pos, ori, message, dry_run=False):
         "comments_enabled": True,
         "children_enabled": False,
         "do_payment": True,
+        "tags": tags or ["none"],
         "extra_data": {
             "pos": pos,
             "ori": ori,
@@ -197,7 +207,8 @@ def create_feed(base, user, session, level, pos, ori, message, dry_run=False):
 
 
 def deploy(blueprint, host, dry_run=False, force=False, verify=False,
-           create=False, pos="", ori="", message="Blueprint"):
+           create=False, pos="", ori="", message="Blueprint",
+           challenge_duration=None, challenge_max_wings=None, challenge=False):
     env = skybp.load(blueprint)
     doc = env.get("space")
     if not isinstance(doc, dict) or not doc.get("props"):
@@ -217,7 +228,16 @@ def deploy(blueprint, host, dry_run=False, force=False, verify=False,
 
     stage_id = doc.get("stage_id") or ""
     level = doc.get("level_id") or ""
+    if challenge_duration is not None or challenge_max_wings is not None:
+        doc = dict(doc)
+        if challenge_duration is not None:
+            doc["challenge_duration"] = challenge_duration
+        if challenge_max_wings is not None:
+            doc["challenge_max_wings"] = challenge_max_wings
     payload = build_payload(doc, user, session)
+    print("挑战   : duration=%s wings=%s radar=%s"
+          % (payload["challenge_duration"], payload["challenge_max_wings"],
+             payload["show_global_radar"]))
     print("蓝图   : %s" % blueprint)
     print("空间   : %s / %s   props=%d   sequence=%s version=%s"
           % (stage_id, level, len(payload["props"]),
@@ -258,7 +278,8 @@ def deploy(blueprint, host, dry_run=False, force=False, verify=False,
             print("失败：--create 需要 --pos（世界坐标）")
             return 1
         feed = create_feed(base, user, session, level or "DuskStart",
-                           pos, ori or "(0,0,0,1)", message, dry_run)
+                           pos, ori or "(0,0,0,1)", message, dry_run,
+                           ["challenge"] if challenge else ["none"])
         print("  feed -> HTTP %s  %s"
               % (feed.get("_http"), json.dumps(feed, ensure_ascii=False)[:300]))
         if feed.get("_http") != 200:
@@ -281,6 +302,10 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--challenge", action="store_true",
+                    help="新建入口时打上 challenge 标签（挑战空间）")
+    ap.add_argument("--challenge-duration", type=int, default=None)
+    ap.add_argument("--challenge-wings", type=int, default=None)
     ap.add_argument("--create", action="store_true",
                     help="同时新建世界里的共享空间入口（SharedSpaceCandle）")
     ap.add_argument("--pos", default="", help="新空间的世界坐标 \"(x,y,z)\"")
@@ -288,7 +313,8 @@ def main():
     ap.add_argument("--message", default="Blueprint")
     args = ap.parse_args()
     return deploy(args.blueprint, args.host, args.dry_run, args.force, args.verify,
-                  args.create, args.pos, args.ori, args.message)
+                  args.create, args.pos, args.ori, args.message,
+                  args.challenge_duration, args.challenge_wings, args.challenge)
 
 
 if __name__ == "__main__":
